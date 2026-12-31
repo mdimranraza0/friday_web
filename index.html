@@ -714,5 +714,49 @@ if ("serviceWorker" in navigator) {
 }
 </script>
     
+    <style>
+#downloadFriday {
+  position: fixed;
+  bottom: 12px;
+  left: 5%;
+  width: 90%;
+  padding: 17px;
+  background: linear-gradient(90deg,#00bce8,#0878b9);
+  color: white;
+  border: none;
+  border-radius: 15px;
+  font-size: 19px;
+  font-weight: bold;
+  z-index: 9999;
+  box-shadow: 0 4px 18px #00bce855;
+}
+body {
+  padding-bottom: 85px;
+}
+</style>
+
+<button id="downloadFriday">
+⬇️ Download FRIDAY
+</button>
+
+<script>
+let fridayInstallPrompt = null;
+
+window.addEventListener("beforeinstallprompt", event => {
+  event.preventDefault();
+  fridayInstallPrompt = event;
+});
+
+document.getElementById("downloadFriday").onclick = async () => {
+  if (fridayInstallPrompt) {
+    fridayInstallPrompt.prompt();
+    await fridayInstallPrompt.userChoice;
+    fridayInstallPrompt = null;
+  } else {
+    alert("Chrome menu ⋮ se Install app ya Add to Home screen chunein.");
+  }
+};
+</script>
+    
 </body>
 </html>
