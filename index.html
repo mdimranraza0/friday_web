@@ -140,8 +140,11 @@ button:disabled {
     font-size: 13px;
 }
 </style>
+    
+<link rel="manifest" href="./manifest.json">
+<meta name="theme-color" content="#07111f">    
 </head>
-
+    
 <body>
 <div class="container">
 
@@ -681,6 +684,14 @@ questionBox.addEventListener("keydown", function(event) {
 
 showHistory();
 </script>
-
+    
+<script>
+if ("serviceWorker" in navigator) {
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register("./sw.js");
+  });
+}
+</script>
+    
 </body>
 </html>
