@@ -1,0 +1,686 @@
+
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>FRIDAY AI</title>
+
+<style>
+* {
+    box-sizing: border-box;
+}
+
+body {
+    margin: 0;
+    padding: 15px;
+    background: #07111f;
+    color: #fff;
+    font-family: Arial, sans-serif;
+}
+
+.container {
+    max-width: 600px;
+    margin: auto;
+}
+
+h1 {
+    text-align: center;
+    color: #00d9ff;
+    letter-spacing: 4px;
+    margin-top: 25px;
+}
+
+.status {
+    text-align: center;
+    color: #00e6a0;
+    margin: 12px;
+}
+
+#answer {
+    background: #12243a;
+    border: 1px solid #087b9b;
+    border-radius: 12px;
+    padding: 15px;
+    min-height: 120px;
+    line-height: 1.6;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
+textarea, select {
+    width: 100%;
+    margin-top: 12px;
+    padding: 13px;
+    border-radius: 10px;
+    border: 1px solid #087b9b;
+    background: #102238;
+    color: white;
+    font-size: 16px;
+}
+
+textarea {
+    min-height: 65px;
+    resize: vertical;
+}
+
+button {
+    padding: 12px;
+    margin: 5px 2px;
+    border: none;
+    border-radius: 9px;
+    background: #007d9e;
+    color: white;
+    font-size: 15px;
+}
+
+button:active {
+    background: #00a9d1;
+}
+
+button:disabled {
+    opacity: 0.5;
+}
+
+.buttons {
+    text-align: center;
+    margin-top: 10px;
+}
+
+.voice-panel {
+    margin-top: 20px;
+    padding: 15px;
+    background: #12243a;
+    border: 1px solid #087b9b;
+    border-radius: 12px;
+}
+
+.voice-panel h3 {
+    color: #00d9ff;
+    margin-top: 0;
+}
+
+.voice-panel label {
+    display: block;
+    margin-top: 15px;
+    color: #b9d8ed;
+}
+
+.voice-panel input[type="range"] {
+    width: 100%;
+    accent-color: #00d9ff;
+}
+
+#voiceStatus {
+    color: #9bb4c9;
+    font-size: 13px;
+    margin-top: 10px;
+}
+
+#historyPanel {
+    display: none;
+    margin-top: 15px;
+    padding: 12px;
+    background: #12243a;
+    border-radius: 10px;
+}
+
+.historyItem {
+    border-bottom: 1px solid #345;
+    padding: 10px 0;
+    overflow-wrap: anywhere;
+}
+
+.historyItem button {
+    font-size: 13px;
+}
+
+.small {
+    color: #9bb4c9;
+    font-size: 13px;
+}
+</style>
+</head>
+
+<body>
+<div class="container">
+
+<h1>FRIDAY</h1>
+<div class="status" id="status">FRIDAY ONLINE</div>
+
+<div id="answer">
+Jaan! Main FRIDAY hoon.
+Aapka kya kaam kar sakti hoon?
+</div>
+
+<textarea id="question"
+placeholder="Apna sawal likhiye..."></textarea>
+
+<div class="buttons">
+    <button id="sendBtn" onclick="askFriday()">Send</button>
+    <button onclick="startVoice()">🎤 Voice</button>
+    <button onclick="stopSpeaking()">⏹ Stop</button>
+</div>
+
+<!-- VOICE SELECTOR -->
+<div class="voice-panel">
+
+    <h3>🎙️ FRIDAY Voice Settings</h3>
+
+    <label for="voiceSelect">अपनी पसंद की आवाज़ चुनें:</label>
+
+    <select id="voiceSelect">
+        <option value="">आवाज़ें लोड हो रही हैं...</option>
+    </select>
+
+    <div class="buttons">
+        <button onclick="previewVoice()">▶ Preview Voice</button>
+        <button onclick="saveVoice()">💾 Save Voice</button>
+    </div>
+
+    <label for="voiceRate">
+        Voice Speed: <span id="rateValue">1</span>
+    </label>
+    <input type="range" id="voiceRate"
+        min="0.7" max="1.3" step="0.1" value="1">
+
+    <label for="voicePitch">
+        Voice Pitch: <span id="pitchValue">1</span>
+    </label>
+    <input type="range" id="voicePitch"
+        min="0.7" max="1.5" step="0.1" value="1">
+
+    <div id="voiceStatus">
+        आवाज़ें लोड हो रही हैं...
+    </div>
+
+</div>
+
+<div class="buttons">
+    <button onclick="toggleHistory()">📚 History</button>
+    <button onclick="clearHistory()">Clear History</button>
+</div>
+
+<div id="historyPanel">
+    <h3>FRIDAY History</h3>
+    <div id="historyList"></div>
+</div>
+
+<p class="small" style="text-align:center">
+FRIDAY AI Assistant
+</p>
+
+</div>
+
+<script>
+const API_URL = "http://127.0.0.1:5000/ask";
+
+const questionBox = document.getElementById("question");
+const answerBox = document.getElementById("answer");
+const statusBox = document.getElementById("status");
+const sendBtn = document.getElementById("sendBtn");
+
+const voiceSelect = document.getElementById("voiceSelect");
+const voiceStatus = document.getElementById("voiceStatus");
+const voiceRate = document.getElementById("voiceRate");
+const voicePitch = document.getElementById("voicePitch");
+
+let historyData = [];
+let availableVoices = [];
+
+try {
+    historyData = JSON.parse(
+        localStorage.getItem("friday_history") || "[]"
+    );
+
+    if (!Array.isArray(historyData)) {
+        historyData = [];
+    }
+} catch (error) {
+    historyData = [];
+}
+
+// VOICE SETTINGS
+let savedVoiceKey = localStorage.getItem("friday_voice_key") || "";
+
+try {
+    voiceRate.value =
+        localStorage.getItem("friday_voice_rate") || "1";
+
+    voicePitch.value =
+        localStorage.getItem("friday_voice_pitch") || "1";
+} catch (error) {
+    console.log("Voice settings error", error);
+}
+
+voiceRate.addEventListener("input", function() {
+    document.getElementById("rateValue").textContent =
+        voiceRate.value;
+});
+
+voicePitch.addEventListener("input", function() {
+    document.getElementById("pitchValue").textContent =
+        voicePitch.value;
+});
+
+document.getElementById("rateValue").textContent =
+    voiceRate.value;
+
+document.getElementById("pitchValue").textContent =
+    voicePitch.value;
+
+// Create a stable voice identifier
+function getVoiceKey(voice) {
+    return voice.voiceURI + "|||" +
+        voice.lang + "|||" + voice.name;
+}
+
+// LOAD AVAILABLE VOICES
+function loadVoices() {
+
+    if (!("speechSynthesis" in window)) {
+        voiceStatus.textContent =
+            "इस ब्राउज़र में Voice सुविधा उपलब्ध नहीं है।";
+        return;
+    }
+
+    availableVoices = window.speechSynthesis.getVoices();
+
+    voiceSelect.innerHTML = "";
+
+    if (availableVoices.length === 0) {
+        const option = document.createElement("option");
+        option.value = "";
+        option.textContent = "कोई आवाज़ उपलब्ध नहीं";
+        voiceSelect.appendChild(option);
+
+        voiceStatus.textContent =
+            "आवाज़ें नहीं मिलीं। थोड़ी देर बाद दोबारा खोलें।";
+        return;
+    }
+
+    availableVoices.forEach(function(voice) {
+
+        const option = document.createElement("option");
+
+        option.value = getVoiceKey(voice);
+        option.textContent =
+            voice.name + " (" + voice.lang + ")";
+
+        voiceSelect.appendChild(option);
+    });
+
+    // Restore saved voice
+    const savedVoiceExists = availableVoices.some(
+        voice => getVoiceKey(voice) === savedVoiceKey
+    );
+
+    if (savedVoiceExists) {
+        voiceSelect.value = savedVoiceKey;
+    } else {
+        const hindiVoice = availableVoices.find(
+            voice => voice.lang.toLowerCase().startsWith("hi")
+        );
+
+        if (hindiVoice) {
+            voiceSelect.value = getVoiceKey(hindiVoice);
+        }
+    }
+
+    voiceStatus.textContent =
+        availableVoices.length +
+        " आवाज़ें उपलब्ध हैं। अपनी पसंद चुनें।";
+}
+
+// Find currently selected voice
+function getSelectedVoice() {
+
+    const selectedKey = voiceSelect.value;
+
+    return availableVoices.find(
+        voice => getVoiceKey(voice) === selectedKey
+    ) || null;
+}
+
+// PREVIEW VOICE
+function previewVoice() {
+
+    if (!("speechSynthesis" in window)) {
+        voiceStatus.textContent = "Voice supported नहीं है।";
+        return;
+    }
+
+    const voice = getSelectedVoice();
+
+    if (!voice) {
+        voiceStatus.textContent =
+            "पहले कोई आवाज़ चुनें।";
+        return;
+    }
+
+    window.speechSynthesis.cancel();
+
+    const speech = new SpeechSynthesisUtterance();
+
+    if (voice.lang.toLowerCase().startsWith("hi")) {
+        speech.text = "Jaan! Main FRIDAY hoon. Meri awaaz kaisi hai?";
+    } else {
+        speech.text = "Hello! I am Friday. How does my voice sound?";
+    }
+
+    speech.voice = voice;
+    speech.lang = voice.lang;
+    speech.rate = Number(voiceRate.value);
+    speech.pitch = Number(voicePitch.value);
+
+    speech.onstart = () => {
+        voiceStatus.textContent = "Preview चल रहा है...";
+    };
+
+    speech.onend = () => {
+        voiceStatus.textContent = "Preview पूरा हुआ।";
+    };
+
+    speech.onerror = () => {
+        voiceStatus.textContent = "Preview में समस्या आई।";
+    };
+
+    window.speechSynthesis.speak(speech);
+}
+
+// SAVE VOICE
+function saveVoice() {
+
+    const voice = getSelectedVoice();
+
+    if (!voice) {
+        voiceStatus.textContent =
+            "पहले कोई आवाज़ चुनें।";
+        return;
+    }
+
+    savedVoiceKey = getVoiceKey(voice);
+
+    localStorage.setItem(
+        "friday_voice_key",
+        savedVoiceKey
+    );
+
+    localStorage.setItem(
+        "friday_voice_rate",
+        voiceRate.value
+    );
+
+    localStorage.setItem(
+        "friday_voice_pitch",
+        voicePitch.value
+    );
+
+    voiceStatus.textContent =
+        "आपकी पसंद की आवाज़ सेव हो गई है।";
+}
+
+// FRIDAY SPEAK
+function speak(text) {
+
+    if (!("speechSynthesis" in window)) {
+        statusBox.textContent = "Voice supported nahi hai";
+        return;
+    }
+
+    window.speechSynthesis.cancel();
+
+    const speech = new SpeechSynthesisUtterance(text);
+
+    const voice = getSelectedVoice();
+
+    if (voice) {
+        speech.voice = voice;
+        speech.lang = voice.lang;
+    } else {
+        const hindiVoice = availableVoices.find(
+            v => v.lang.toLowerCase().startsWith("hi")
+        );
+
+        if (hindiVoice) {
+            speech.voice = hindiVoice;
+            speech.lang = hindiVoice.lang;
+        } else {
+            speech.lang = "hi-IN";
+        }
+    }
+
+    speech.rate = Number(voiceRate.value);
+    speech.pitch = Number(voicePitch.value);
+
+    speech.onstart = () => {
+        statusBox.textContent = "FRIDAY बोल रही है...";
+    };
+
+    speech.onend = () => {
+        statusBox.textContent = "FRIDAY ONLINE";
+    };
+
+    speech.onerror = () => {
+        statusBox.textContent = "Voice error";
+    };
+
+    window.speechSynthesis.speak(speech);
+}
+
+// Load voices when browser provides them
+if ("speechSynthesis" in window) {
+    loadVoices();
+
+    window.speechSynthesis.onvoiceschanged = loadVoices;
+}
+
+// STOP VOICE
+function stopSpeaking() {
+
+    if ("speechSynthesis" in window) {
+        window.speechSynthesis.cancel();
+    }
+
+    statusBox.textContent = "आवाज़ बंद कर दी गई";
+}
+
+// ASK FRIDAY
+async function askFriday() {
+
+    const question = questionBox.value.trim();
+
+    if (!question) {
+        answerBox.textContent = "Apna sawal bataiye.";
+        return;
+    }
+
+    stopSpeaking();
+
+    sendBtn.disabled = true;
+    statusBox.textContent = "FRIDAY सोच रही है...";
+    answerBox.textContent = "कृपया इंतज़ार करें...";
+
+    try {
+
+        const response = await fetch(API_URL, {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json"
+            },
+            body: JSON.stringify({
+                question: question
+            })
+        });
+
+        const data = await response.json();
+
+        if (!response.ok) {
+            throw new Error(
+                data.answer || "Server error: " + response.status
+            );
+        }
+
+        const reply = data.answer || "कोई जवाब नहीं मिला।";
+
+        answerBox.textContent = reply;
+
+        saveHistory(question, reply);
+
+        speak(reply);
+
+    } catch (error) {
+
+        answerBox.textContent =
+            "Server se connection nahi ho raha.\n\n" +
+            error.message;
+
+        statusBox.textContent = "Connection Error";
+
+    } finally {
+        sendBtn.disabled = false;
+    }
+}
+
+// SAVE HISTORY
+function saveHistory(question, reply) {
+
+    historyData.unshift({
+        question: question,
+        answer: reply,
+        date: new Date().toLocaleString("hi-IN")
+    });
+
+    historyData = historyData.slice(0, 50);
+
+    try {
+        localStorage.setItem(
+            "friday_history",
+            JSON.stringify(historyData)
+        );
+    } catch (error) {
+        console.log("History save error", error);
+    }
+
+    showHistory();
+}
+
+// SHOW HISTORY
+function showHistory() {
+
+    const list = document.getElementById("historyList");
+    list.textContent = "";
+
+    if (historyData.length === 0) {
+        list.textContent = "अभी कोई History नहीं है।";
+        return;
+    }
+
+    historyData.forEach(function(item) {
+
+        const div = document.createElement("div");
+        div.className = "historyItem";
+
+        const date = document.createElement("div");
+        date.className = "small";
+        date.textContent = item.date;
+
+        const q = document.createElement("p");
+        q.textContent = "आप: " + item.question;
+
+        const a = document.createElement("p");
+        a.textContent = "FRIDAY: " + item.answer;
+
+        const button = document.createElement("button");
+        button.textContent = "इस सवाल को फिर पूछें";
+
+        button.onclick = () => {
+            questionBox.value = item.question;
+            document.getElementById("historyPanel").style.display = "none";
+        };
+
+        div.append(date, q, a, button);
+        list.appendChild(div);
+    });
+}
+
+// HISTORY PANEL
+function toggleHistory() {
+
+    const panel = document.getElementById("historyPanel");
+
+    if (panel.style.display === "block") {
+        panel.style.display = "none";
+    } else {
+        showHistory();
+        panel.style.display = "block";
+    }
+}
+
+// CLEAR HISTORY
+function clearHistory() {
+
+    if (!confirm("Kya aap puri History delete karna chahte hain?")) {
+        return;
+    }
+
+    historyData = [];
+    localStorage.removeItem("friday_history");
+    showHistory();
+}
+
+// VOICE INPUT
+function startVoice() {
+
+    const SpeechRecognition =
+        window.SpeechRecognition ||
+        window.webkitSpeechRecognition;
+
+    if (!SpeechRecognition) {
+        alert("Voice input is browser mein supported nahi hai.");
+        return;
+    }
+
+    const recognition = new SpeechRecognition();
+
+    recognition.lang = "hi-IN";
+    recognition.interimResults = false;
+
+    recognition.onstart = () => {
+        statusBox.textContent = "सुन रही हूँ...";
+    };
+
+    recognition.onresult = (event) => {
+        questionBox.value =
+            event.results[0][0].transcript;
+
+        askFriday();
+    };
+
+    recognition.onerror = () => {
+        statusBox.textContent = "Voice input error";
+    };
+
+    recognition.onend = () => {
+        if (!window.speechSynthesis.speaking) {
+            statusBox.textContent = "FRIDAY ONLINE";
+        }
+    };
+
+    recognition.start();
+}
+
+// ENTER KEY
+questionBox.addEventListener("keydown", function(event) {
+
+    if (event.key === "Enter" && !event.shiftKey) {
+        event.preventDefault();
+        askFriday();
+    }
+});
+
+showHistory();
+</script>
+
+</body>
+</html>
